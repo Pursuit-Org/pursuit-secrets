@@ -18,7 +18,7 @@ function check(bool $condition, string $message): void
     }
 }
 
-check(version_compare(PHP_VERSION, '8.5.12', '>='), 'Unpatched PHP runtime');
+check(version_compare(PHP_VERSION, '8.5.14', '>='), 'Unpatched PHP runtime');
 check(!extension_loaded('session') || in_array(ini_get('session.upload_progress.enabled'), ['0', ''], true), 'Upload progress enabled');
 
 $configuration = new Configuration;

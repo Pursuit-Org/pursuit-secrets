@@ -1,18 +1,15 @@
-FROM privatebin/nginx-fpm-alpine:2.1.0@sha256:0f80fb240c3c3073c53a82893da7c7d62f03f4e05403855b720e4371541ba412
+FROM privatebin/nginx-fpm-alpine:2.1.1@sha256:a5be065b001c7c1c17d3fbc1dda69f4eb2563068f6ac58196f1d1115d442e0e2
 
-# Narrow backports pending PrivateBin 2.1.1; do not deploy a moving branch.
+# Refresh Alpine within the base image's stable branch. Changing the PHP
+# package pin invalidates the build cache even for a same-tag release.
 USER root
-COPY deploy/patches/ /tmp/pursuit-patches/
-RUN apk add --no-cache patch \
-    && patch --batch --fuzz=0 -p1 -d /srv -i /tmp/pursuit-patches/request-size.patch \
-    && patch --batch --fuzz=0 -p1 -d /var/www -i /tmp/pursuit-patches/optional-controls.patch \
-    && rm -rf /tmp/pursuit-patches \
-    && apk del patch
+RUN apk --no-cache add --upgrade php85=8.5.14-r0 \
+    && apk --no-cache upgrade
 
 LABEL org.opencontainers.image.title="Pursuit Secrets" \
       org.opencontainers.image.description="Pursuit-themed PrivateBin deployment" \
-      org.opencontainers.image.source="https://github.com/Pursuit-Assets/pursuit-secrets" \
-      org.opencontainers.image.version="2.1.0-pursuit.1"
+      org.opencontainers.image.source="https://github.com/Pursuit-Org/pursuit-secrets" \
+      org.opencontainers.image.version="2.1.1-pursuit.1"
 
 COPY --chown=65534:82 cfg/conf.php /srv/cfg/conf.php
 COPY --chown=65534:82 tpl/bootstrap5.php /srv/tpl/bootstrap5.php
@@ -28,7 +25,7 @@ COPY deploy/php/uploads.ini /etc/php/conf.d/99-uploads.ini
 USER 65534:82
 
 # Fail the build if a future base-image change loses the PHP security floor.
-RUN php -r 'exit(version_compare(PHP_VERSION, "8.5.12", ">=") && (!extension_loaded("session") || in_array(ini_get("session.upload_progress.enabled"), ["0", ""], true)) ? 0 : 1);' \
+RUN php -r 'exit(version_compare(PHP_VERSION, "8.5.14", ">=") && (!extension_loaded("session") || in_array(ini_get("session.upload_progress.enabled"), ["0", ""], true)) ? 0 : 1);' \
     && php -l /srv/lib/Request.php \
     && php -l /srv/lib/Controller.php \
     && php -l /srv/lib/FormatV2.php \

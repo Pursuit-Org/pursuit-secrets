@@ -8,8 +8,7 @@ sent to the server.
 
 ## Deployment shape
 
-- Candidate PrivateBin release: `2.1.0` with the two focused backports in
-  `deploy/patches/`, pending upstream `2.1.1`
+- PrivateBin release: `2.1.1` with upstream request validation and frontend fixes
 - Runtime: the official `privatebin/nginx-fpm-alpine` image, pinned by release
   and multi-platform digest
 - Render service: Docker web service, Starter plan, Oregon region, one instance
@@ -19,9 +18,11 @@ sent to the server.
 - Health check: `GET /`
 - Container port: `8080`
 
-The child image overlays only the Pursuit configuration, adapted Bootstrap 5
-template, CSS, and mark. The candidate also applies a request-size backport and
-guards for disabled optional frontend controls. It does not change encryption.
+The child image refreshes Alpine packages within the pinned stable branch
+and pins PHP 8.5.14-r0. The PHP CLI and FPM use the same Alpine package set.
+The 2.1.1 release replaces both October backports and the local SRI override.
+The Pursuit template includes the upstream 2.1.1 shortener visibility change.
+The image digest pins the base. Other Alpine packages can change on rebuild.
 
 The application files used at runtime come from the pinned image plus these
 patches. The historical upstream source elsewhere in this checkout is not
@@ -68,17 +69,21 @@ Shell confirmed PHP `8.5.12` with the session extension absent.
   reference, matching the released assets.
 
 The build applies patches without fuzz and removes the patch tool afterward.
-When `2.1.1` is released, replace the base manifest, remove the backports and
-their SRI override when upstream includes them, and rerun these checks.
-
 ## Local verification
 
+Run from the checkout root with Docker, Python 3, Node, and Chrome installed.
+Set CHROME_BIN to the installed browser executable.
+
 ```sh
-docker build --tag pursuit-secrets:security-review .
-docker run --rm --entrypoint php \
-  --volume "$PWD/deploy/tests:/tests:ro" \
-  pursuit-secrets:security-review /tests/security.php
+driver=$(mktemp -d)
+npm install --prefix "$driver" --ignore-scripts --no-audit --no-fund playwright-core@1.64.1
+NODE_PATH="$driver/node_modules" bash deploy/tests/check.sh
+bash deploy/check-updates.sh
 ```
+
+The suite uses linux/amd64, a disposable container and synthetic data only.
+It restarts that container to verify persistence and checks browser encryption,
+password, attachment download, default expiration and single-use behavior.
 
 This checks the actual image's PHP floor, upload-progress setting, all SRI
 hashes, oversized paste/comment metadata over POST/PUT/DELETE, and the exact
@@ -159,23 +164,31 @@ must not be cached. Default edge caching off is safe.
 
 ## Updating PrivateBin
 
-The organization fork is `origin`; the official project is `upstream`.
+The deployment repo is [Pursuit-Org/pursuit-secrets](https://github.com/Pursuit-Org/pursuit-secrets).
+The Dockerfile consumes the released image. Updating the historical checkout
+from upstream master is unnecessary for a container upgrade.
 
-```sh
-git fetch upstream
-git merge upstream/master
-```
+1. Dependabot checks Docker and Actions daily, alongside the inherited Composer
+   and npm schedules. On a fork, verify version updates are enabled in GitHub.
+   Composer and js/ dependency changes alone do not patch the deployed image.
+2. The Pursuit Secrets workflow runs the deployment suite on PRs, master
+   pushes, manual dispatch and daily at 12:23 UTC. Scheduled and manual runs
+   also compare the latest GitHub release, current tag digest and amd64 Alpine
+   PHP package with Dockerfile. Watch failed Actions runs. No Render token is
+   required. A failed check does not automatically update production.
+3. Review release notes, the official manifest, the template diff and SRI.
+   Update the FROM tag and digest, image label, PHP package revision, build
+   and test floors as applicable. Alpine may remove old packages. A stale
+   exact pin can block a fresh build even while the live image keeps running.
+4. Review the deployment job before merging. Render auto-deploys on master
+   commits without waiting for push CI. Confirm the service disk and recent
+   snapshot first. Plan for brief downtime. Keep the previous successful
+   Render build available for rollback rather than relying on a rebuild.
+5. Check the live SHA, security headers and synthetic create/read/delete
+   after the switch. Never open real user links for validation.
 
-For each upstream release:
+## October 2026 production verification
 
-1. Review PrivateBin's changelog and container release notes.
-2. Update both the version and manifest digest in `Dockerfile`.
-3. Rebase the adapted `tpl/bootstrap5.php` changes onto the released template.
-4. Run the PHP, container, and browser checks.
-5. Deploy from a reviewed commit and repeat the live paste/persistence smoke
-   test.
-
-Production verification:
 
 - Existing disk `dsk-d9f7jdbrjlhs73dn4s8g` remains mounted at `/srv/data`.
   Its pre-deployment snapshot dated `2026-10-29T00:12:29.879Z` was confirmed;
@@ -199,8 +212,7 @@ Production verification:
 
 For future deployments, review the diff and amd64 image, confirm a recent disk
 snapshot, and repeat the synthetic browser and persistence checks.
-Changing the pinned base digest is required: rebuilding the old Dockerfile
-cannot pick up a PHP security update.
+A PHP-only update can now change the Alpine package pin without a new base digest.
 
 PrivateBin and its original Bootstrap 5 template remain under the bundled
 zlib/libpng license. Pursuit's template modifications are identified in the

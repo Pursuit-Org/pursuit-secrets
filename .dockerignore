@@ -14,5 +14,3 @@
 !deploy/nginx/hsts.conf
 !deploy/nginx/uploads.conf
 !deploy/php/uploads.ini
-!deploy/patches/
-!deploy/patches/*.patch
